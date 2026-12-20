@@ -93,21 +93,26 @@ fxns = {}
 
 class Tensor:
 
-    def __init__(self, data):
-        data = np.asarray(data, dtype=np.float32).ravel()
-        self.buf = Buffer(data.size)
-        self.buf.copyin(data)
+    def __init__(self, data=None, op=None, srcs=()):
+        self.op, self.srcs, self.buf = op, srcs, None
+        if op is None:
+            data = np.asarray(data, dtype=np.float32).ravel()
+            self.buf = Buffer(data.size)
+            self.buf.copyin(data)
+        self.n = srcs[0].n if op else self.buf.n
 
-    def run(self, name, *srcs):
-        if name not in fxns: fxns[name] = compile(kernels, name)
-        out = Tensor.__new__(Tensor)
-        out.buf = Buffer(self.buf.n)
-        launch(fxns[name], [x.buf for x in srcs] + [out.buf], self.buf.n)
-        return out
+    # recursive for now one kernel per op
+    def realize(self):
+        if self.buf: return self
+        for x in self.srcs: x.realize()
+        if self.op not in fxns: fxns[self.op] = compile(kernels, self.op)
+        self.buf = Buffer(self.n)
+        launch(fxns[self.op], [x.buf for x in self.srcs] + [self.buf], self.n)
+        return self
 
-    def __add__(self, other): return self.run("add", self, other)
-    def __mul__(self, other): return self.run("mul", self, other)
-    def relu(self): return self.run("relu", self)
+    def __add__(self, other): return Tensor(op="add", srcs=(self, other))
+    def __mul__(self, other): return Tensor(op="mul", srcs=(self, other))
+    def relu(self): return Tensor(op="relu", srcs=(self,))
 
-    def numpy(self): return self.buf.numpy()
+    def numpy(self): return self.realize().buf.numpy()
     def __repr__(self): return f"<Tensor {self.numpy()}>"
