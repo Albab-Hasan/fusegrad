@@ -72,14 +72,24 @@ def launch(fxn, bufs, n):
 
 # **** tensor ****
 
-# TODO: only add for now write the rest later
-add_src = """
+# TODO: hand written for now the generator replaces these later
+kernels = """
 extern "C" __global__ void add(float *a, float *b, float *out, int n) {
     int i = blockIdx.x*blockDim.x + threadIdx.x;
     if (i < n) out[i] = a[i] + b[i];
 }
+
+extern "C" __global__ void mul(float *a, float *b, float *out, int n) {
+    int i = blockIdx.x*blockDim.x + threadIdx.x;
+    if (i < n) out[i] = a[i] * b[i];
+}
+
+extern "C" __global__ void relu(float *a, float *out, int n) {
+    int i = blockIdx.x*blockDim.x + threadIdx.x;
+    if (i < n) out[i] = a[i] > 0 ? a[i] : 0;
+}
 """
-add_fxn = None
+fxns = {}
 
 class Tensor:
 
@@ -88,14 +98,16 @@ class Tensor:
         self.buf = Buffer(data.size)
         self.buf.copyin(data)
 
-    def __add__(self, other):
-        global add_fxn
-        if add_fxn is None:
-            add_fxn = compile(add_src, "add")
+    def run(self, name, *srcs):
+        if name not in fxns: fxns[name] = compile(kernels, name)
         out = Tensor.__new__(Tensor)
         out.buf = Buffer(self.buf.n)
-        launch(add_fxn, [self.buf, other.buf, out.buf], self.buf.n)
+        launch(fxns[name], [x.buf for x in srcs] + [out.buf], self.buf.n)
         return out
+
+    def __add__(self, other): return self.run("add", self, other)
+    def __mul__(self, other): return self.run("mul", self, other)
+    def relu(self): return self.run("relu", self)
 
     def numpy(self): return self.buf.numpy()
     def __repr__(self): return f"<Tensor {self.numpy()}>"
