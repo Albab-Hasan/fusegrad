@@ -72,23 +72,7 @@ def launch(fxn, bufs, n):
 
 # **** tensor ****
 
-# TODO: hand written for now the generator replaces these later
-kernels = """
-extern "C" __global__ void add(float *a, float *b, float *out, int n) {
-    int i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (i < n) out[i] = a[i] + b[i];
-}
-
-extern "C" __global__ void mul(float *a, float *b, float *out, int n) {
-    int i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (i < n) out[i] = a[i] * b[i];
-}
-
-extern "C" __global__ void relu(float *a, float *out, int n) {
-    int i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (i < n) out[i] = a[i] > 0 ? a[i] : 0;
-}
-"""
+ops = {"add": "{0} + {1}", "mul": "{0} * {1}", "relu": "{0} > 0 ? {0} : 0"}
 fxns = {}
 
 class Tensor:
@@ -105,7 +89,16 @@ class Tensor:
     def realize(self):
         if self.buf: return self
         for x in self.srcs: x.realize()
-        if self.op not in fxns: fxns[self.op] = compile(kernels, self.op)
+        if self.op not in fxns:
+            args = "".join(f"float *a{i}, " for i in range(len(self.srcs)))
+            expr = ops[self.op].format(*[f"a{i}[i]" for i in range(len(self.srcs))])
+            src = f"""
+extern "C" __global__ void {self.op}({args}float *out, int n) {{
+    int i = blockIdx.x*blockDim.x + threadIdx.x;
+    if (i < n) out[i] = {expr};
+}}
+"""
+            fxns[self.op] = compile(src, self.op)
         self.buf = Buffer(self.n)
         launch(fxns[self.op], [x.buf for x in self.srcs] + [self.buf], self.n)
         return self
