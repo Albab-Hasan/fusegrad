@@ -57,6 +57,8 @@ class Buffer:
         self.ptr = c_uint64()
         check(cu.cuMemAlloc_v2(byref(self.ptr), n*4))
 
+    def __del__(self): cu.cuMemFree_v2(self.ptr)
+
     def copyin(self, x):
         check(cu.cuMemcpyHtoD_v2(self.ptr, x.ctypes.data, self.n*4))
 
