@@ -85,22 +85,27 @@ class Tensor:
             self.buf.copyin(data)
         self.n = srcs[0].n if op else self.buf.n
 
-    # recursive for now one kernel per op
+    # whole chain in one kernel but a node used twice gets computed twice
     def realize(self):
         if self.buf: return self
-        for x in self.srcs: x.realize()
-        if self.op not in fxns:
-            args = "".join(f"float *a{i}, " for i in range(len(self.srcs)))
-            expr = ops[self.op].format(*[f"a{i}[i]" for i in range(len(self.srcs))])
-            src = f"""
-extern "C" __global__ void {self.op}({args}float *out, int n) {{
+        bufs = []
+        def expr(x):
+            if x.buf:
+                if x.buf not in bufs: bufs.append(x.buf)
+                return f"a{bufs.index(x.buf)}[i]"
+            return "(" + ops[x.op].format(*[expr(s) for s in x.srcs]) + ")"
+
+        e = expr(self)
+        args = "".join(f"float *a{i}, " for i in range(len(bufs)))
+        src = f"""
+extern "C" __global__ void fused({args}float *out, int n) {{
     int i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (i < n) out[i] = {expr};
+    if (i < n) out[i] = {e};
 }}
 """
-            fxns[self.op] = compile(src, self.op)
+        if src not in fxns: fxns[src] = compile(src, "fused")
         self.buf = Buffer(self.n)
-        launch(fxns[self.op], [x.buf for x in self.srcs] + [self.buf], self.n)
+        launch(fxns[src], bufs + [self.buf], self.n)
         return self
 
     def __add__(self, other): return Tensor(op="add", srcs=(self, other))
