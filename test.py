@@ -14,5 +14,6 @@ assert x.buf is None
 z = Tensor(a)
 assert np.allclose((z * z + z).relu().numpy(), np.maximum(a*a+a, 0), atol=1e-6)
 assert np.allclose((x + Tensor(b)).relu().numpy(), np.maximum(a*b+b, 0), atol=1e-6)
+assert np.allclose(Tensor(a).exp().numpy(), np.exp(a))
 print(Tensor([1,2,3]) * Tensor([4,5,6]))
 print("ok")

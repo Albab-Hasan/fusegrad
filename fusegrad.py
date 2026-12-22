@@ -72,7 +72,7 @@ def launch(fxn, bufs, n):
 
 # **** tensor ****
 
-ops = {"add": "{0} + {1}", "mul": "{0} * {1}", "relu": "{0} > 0 ? {0} : 0"}
+ops = {"add": "{0} + {1}", "mul": "{0} * {1}", "relu": "{0} > 0 ? {0} : 0", "exp": "expf({0})"}
 fxns = {}
 
 class Tensor:
@@ -112,6 +112,7 @@ extern "C" __global__ void fused({args}float *out, int n) {{
     def __add__(self, other): return Tensor(op="add", srcs=(self, other))
     def __mul__(self, other): return Tensor(op="mul", srcs=(self, other))
     def relu(self): return Tensor(op="relu", srcs=(self,))
+    def exp(self): return Tensor(op="exp", srcs=(self,))
 
     def numpy(self): return self.realize().buf.numpy()
     def __repr__(self): return f"<Tensor {self.numpy()}>"
