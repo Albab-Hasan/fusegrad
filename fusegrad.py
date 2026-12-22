@@ -1,4 +1,4 @@
-import ctypes, ctypes.util
+import os, ctypes, ctypes.util
 from ctypes import c_int, c_uint, c_size_t, c_uint64, c_void_p, c_char_p, POINTER, byref
 import numpy as np
 
@@ -103,6 +103,7 @@ extern "C" __global__ void fused({args}float *out, int n) {{
     if (i < n) out[i] = {e};
 }}
 """
+        if os.getenv("DEBUG"): print(src)
         if src not in fxns: fxns[src] = compile(src, "fused")
         self.buf = Buffer(self.n)
         launch(fxns[src], bufs + [self.buf], self.n)
