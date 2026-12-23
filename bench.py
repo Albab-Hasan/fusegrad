@@ -3,16 +3,19 @@ import numpy as np
 import torch
 from fusegrad import Tensor, cu
 
-N, RUNS = 1 << 24, 50
+N, RUNS = 1 << 24, 200
 a, b, c = [np.random.randn(N).astype(np.float32) for _ in range(3)]
 
 def bench(f, sync):
     f()
     sync()
-    st = time.perf_counter()
-    for _ in range(RUNS): f()
-    sync()
-    return (time.perf_counter() - st) / RUNS * 1000
+    ts = []
+    for _ in range(RUNS):
+        st = time.perf_counter()
+        f()
+        sync()
+        ts.append(time.perf_counter() - st)
+    return np.median(ts) * 1000
 
 fa, fb, fc = Tensor(a), Tensor(b), Tensor(c)
 ta, tb, tc = [torch.tensor(x, device="cuda") for x in (a, b, c)]
@@ -22,7 +25,7 @@ exprs = {
     "relu(a*b+c)*exp(a)+b*c": lambda a, b, c: (a*b + c).relu() * a.exp() + b*c,
 }
 
-print(f"{N} elements, {RUNS} runs, ms per run")
+print(f"{N} elements, {RUNS} runs, median ms")
 print(f"{'expr':<24} {'fusegrad':>9} {'eager':>9} {'compile':>9}")
 for name, f in exprs.items():
     want = f(ta, tb, tc).cpu().numpy()
