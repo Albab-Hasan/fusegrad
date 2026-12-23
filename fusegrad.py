@@ -91,17 +91,17 @@ class Tensor:
             self.buf.copyin(data)
         self.n = srcs[0].n if op else self.buf.n
 
+    def expr(self, bufs):
+        if self.buf:
+            if self.buf not in bufs: bufs.append(self.buf)
+            return f"a{bufs.index(self.buf)}[i]"
+        return "(" + ops[self.op].format(*[s.expr(bufs) for s in self.srcs]) + ")"
+
     # whole chain in one kernel but a node used twice gets computed twice
     def realize(self):
         if self.buf: return self
         bufs = []
-        def expr(x):
-            if x.buf:
-                if x.buf not in bufs: bufs.append(x.buf)
-                return f"a{bufs.index(x.buf)}[i]"
-            return "(" + ops[x.op].format(*[expr(s) for s in x.srcs]) + ")"
-
-        e = expr(self)
+        e = self.expr(bufs)
         args = "".join(f"float *a{i}, " for i in range(len(bufs)))
         src = f"""
 extern "C" __global__ void fused({args}float *out, int n) {{
@@ -113,6 +113,7 @@ extern "C" __global__ void fused({args}float *out, int n) {{
         if src not in fxns: fxns[src] = compile(src, "fused")
         self.buf = Buffer(self.n)
         launch(fxns[src], bufs + [self.buf], self.n)
+        self.srcs = () # TODO: autograd will need these
         return self
 
     def __add__(self, other): return Tensor(op="add", srcs=(self, other))
