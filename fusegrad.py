@@ -1,4 +1,5 @@
 import os, ctypes, ctypes.util
+from collections import defaultdict
 from ctypes import c_int, c_uint, c_size_t, c_uint64, c_void_p, c_char_p, POINTER, byref
 import numpy as np
 
@@ -50,14 +51,17 @@ def compile(src, name):
     check(cu.cuModuleGetFunction(byref(fxn), mod, name.encode()))
     return fxn
 
+# freed buffers by size and nothing ever goes back to cuda
+free = defaultdict(list)
+
 class Buffer:
 
     def __init__(self, n):
         self.n = n
-        self.ptr = c_uint64()
-        check(cu.cuMemAlloc_v2(byref(self.ptr), n*4))
+        self.ptr = free[n].pop() if free[n] else c_uint64()
+        if not self.ptr: check(cu.cuMemAlloc_v2(byref(self.ptr), n*4))
 
-    def __del__(self): cu.cuMemFree_v2(self.ptr)
+    def __del__(self): free[self.n].append(self.ptr)
 
     def copyin(self, x):
         check(cu.cuMemcpyHtoD_v2(self.ptr, x.ctypes.data, self.n*4))
